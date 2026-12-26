@@ -1,0 +1,756 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTime(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isFounder() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/system/founder) &&
+             get(/databases/$(database)/documents/system/founder).data.founderUid == request.auth.uid;
+    }
+
+    function isFounderAfter() {
+      return isSignedIn() &&
+             existsAfter(/databases/$(database)/documents/system/founder) &&
+             getAfter(/databases/$(database)/documents/system/founder).data.founderUid == request.auth.uid;
+    }
+
+    function isAdmin() {
+      return isFounder() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidFounderLock(data) {
+      return data.keys().hasAll(['founderUid', 'claimedAt']) &&
+             data.keys().hasOnly(['founderUid', 'claimedAt']) &&
+             data.founderUid == request.auth.uid &&
+             isValidTime(data.claimedAt);
+    }
+
+    function isValidAdminGrant(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'role', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'grantedBy', 'role', 'createdAt']) &&
+             data.uid == uid &&
+             isBoundedStr(data.grantedBy, 1, 128) &&
+             data.role == 'admin' &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidPublicUser(data) {
+      return isBoundedStr(data.userId, 1, 128) &&
+             isBoundedStr(data.echoId, 4, 24) &&
+             isBoundedStr(data.displayName, 2, 40) &&
+             isBoundedStr(data.username, 3, 28) &&
+             isOptStr(data, 'bio', 220) &&
+             isOptStr(data, 'avatarUrl', 500) &&
+             isOptStr(data, 'coverUrl', 500) &&
+             (!('avatarPreset' in data) || (data.avatarPreset is int && data.avatarPreset >= 0 && data.avatarPreset <= 20)) &&
+             (!('coverPreset' in data) || (data.coverPreset is int && data.coverPreset >= 0 && data.coverPreset <= 12)) &&
+             (!('frameId' in data) || isBoundedStr(data.frameId, 1, 32)) &&
+             data.role in ['founder', 'admin', 'moderator', 'user'] &&
+             data.vipLevel is int && data.vipLevel >= 1 && data.vipLevel <= 10 &&
+             data.xp is int && data.xp >= 0 &&
+             (!('badges' in data) || isBoundedList(data.badges, 40)) &&
+             (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+             (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
+             (!('friendsCount' in data) || (data.friendsCount is int && data.friendsCount >= 0)) &&
+             (!('totalLikes' in data) || (data.totalLikes is int && data.totalLikes >= 0)) &&
+             (!('totalGiftPoints' in data) || (data.totalGiftPoints is int && data.totalGiftPoints >= 0)) &&
+             (!('totalStreams' in data) || (data.totalStreams is int && data.totalStreams >= 0)) &&
+             (!('totalStreamMinutes' in data) || (data.totalStreamMinutes is int && data.totalStreamMinutes >= 0)) &&
+             (!('pkWins' in data) || (data.pkWins is int && data.pkWins >= 0)) &&
+             (!('pkLosses' in data) || (data.pkLosses is int && data.pkLosses >= 0)) &&
+             (!('pkStreak' in data) || (data.pkStreak is int && data.pkStreak >= 0)) &&
+             (!('liveNow' in data) || data.liveNow is bool) &&
+             (!('onlineNow' in data) || data.onlineNow is bool) &&
+             (!('privateAccount' in data) || data.privateAccount is bool) &&
+             (!('hideOnline' in data) || data.hideOnline is bool) &&
+             (!('hideLastSeen' in data) || data.hideLastSeen is bool) &&
+             (!('hideVisitors' in data) || data.hideVisitors is bool) &&
+             (!('whoCanMessage' in data) || data.whoCanMessage in ['EVERYONE', 'FRIENDS', 'NOBODY']) &&
+             (!('whoCanGuest' in data) || data.whoCanGuest in ['EVERYONE', 'FOLLOWING', 'FRIENDS']) &&
+             (!('whoCanFollow' in data) || data.whoCanFollow in ['EVERYONE', 'APPROVAL']) &&
+             data.banned is bool &&
+             data.deactivated is bool &&
+             (!('lastSeenAt' in data) || isValidTime(data.lastSeenAt)) &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidPrivateUser(data) {
+      return isBoundedStr(data.userId, 1, 128) &&
+             isOptStr(data, 'email', 160) &&
+             data.coinBalance is int && data.coinBalance >= 0 && data.coinBalance <= 1000000000 &&
+             data.totalCoinsSpent is int && data.totalCoinsSpent >= 0 &&
+             data.totalCoinsReceived is int && data.totalCoinsReceived >= 0 &&
+             (!('dailyBonusStreak' in data) || (data.dailyBonusStreak is int && data.dailyBonusStreak >= 0)) &&
+             (!('dailyBonusClaimedAt' in data) || data.dailyBonusClaimedAt == null || isValidTime(data.dailyBonusClaimedAt)) &&
+             (!('blockedUids' in data) || isBoundedList(data.blockedUids, 200)) &&
+             (!('mutedConvIds' in data) || isBoundedList(data.mutedConvIds, 200)) &&
+             (!('notifMessages' in data) || data.notifMessages is bool) &&
+             (!('notifFollows' in data) || data.notifFollows is bool) &&
+             (!('notifGifts' in data) || data.notifGifts is bool) &&
+             (!('notifLive' in data) || data.notifLive is bool) &&
+             (!('notifPk' in data) || data.notifPk is bool) &&
+             (!('notifPush' in data) || data.notifPush is bool) &&
+             data.themeMode in ['DARK', 'LIGHT', 'AUTO'] &&
+             data.motionLevel in ['HIGH', 'BALANCED', 'LOW'] &&
+             data.language in ['tr', 'en'] &&
+             data.deactivated is bool &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidFollow(data) {
+      return isBoundedStr(data.followerUid, 1, 128) &&
+             isBoundedStr(data.targetUid, 1, 128) &&
+             data.followerUid != data.targetUid &&
+             isBoundedStr(data.followerName, 1, 40) &&
+             isOptStr(data, 'followerUsername', 28) &&
+             (!('followerAvatarPreset' in data) || data.followerAvatarPreset is int) &&
+             isBoundedStr(data.targetName, 1, 40) &&
+             isOptStr(data, 'targetUsername', 28) &&
+             (!('targetAvatarPreset' in data) || data.targetAvatarPreset is int) &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidFriendRequest(data) {
+      return isBoundedStr(data.fromUid, 1, 128) &&
+             isBoundedStr(data.toUid, 1, 128) &&
+             data.fromUid != data.toUid &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.fromUid in data.memberUids && data.toUid in data.memberUids &&
+             isOptStr(data, 'fromName', 40) &&
+             isOptStr(data, 'fromUsername', 28) &&
+             (!('fromAvatarPreset' in data) || data.fromAvatarPreset is int) &&
+             isOptStr(data, 'toName', 40) &&
+             isOptStr(data, 'toUsername', 28) &&
+             (!('toAvatarPreset' in data) || data.toAvatarPreset is int) &&
+             data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidFriendship(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             isBoundedStr(data.userA, 1, 128) &&
+             isBoundedStr(data.userB, 1, 128) &&
+             data.userA != data.userB &&
+             data.userA in data.memberUids && data.userB in data.memberUids &&
+             isOptStr(data, 'userAName', 40) &&
+             isOptStr(data, 'userAUsername', 28) &&
+             isOptStr(data, 'userBName', 40) &&
+             isOptStr(data, 'userBUsername', 28) &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidConversation(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.status in ['ACTIVE', 'REQUEST'] &&
+             isOptStr(data, 'requestedBy', 128) &&
+             isBoundedStr(data.lastMessageText, 0, 500) &&
+             data.lastMessageType in ['TEXT', 'IMAGE', 'VOICE', 'EMOJI', 'SYSTEM'] &&
+             isOptStr(data, 'lastSenderUid', 128) &&
+             (!('memberNames' in data) || data.memberNames is map) &&
+             (!('memberUsernames' in data) || data.memberUsernames is map) &&
+             (!('memberAvatars' in data) || data.memberAvatars is map) &&
+             (!('lastReadBy' in data) || data.lastReadBy is map) &&
+             (!('mutedBy' in data) || isBoundedList(data.mutedBy, 2)) &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             isBoundedStr(data.senderUid, 1, 128) &&
+             data.senderUid in data.memberUids &&
+             isOptStr(data, 'senderName', 40) &&
+             isBoundedStr(data.text, 0, 1200) &&
+             data.msgType in ['TEXT', 'IMAGE', 'VOICE', 'EMOJI', 'SYSTEM'] &&
+             isOptStr(data, 'mediaRef', 500) &&
+             (!('voiceDurationSec' in data) || (data.voiceDurationSec is int && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600)) &&
+             data.deleted is bool &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidStream(data) {
+      return isBoundedStr(data.hostUid, 1, 128) &&
+             isBoundedStr(data.hostName, 1, 40) &&
+             isOptStr(data, 'hostUsername', 28) &&
+             (!('hostAvatarPreset' in data) || data.hostAvatarPreset is int) &&
+             isOptStr(data, 'hostAvatarUrl', 500) &&
+             (!('hostVipLevel' in data) || (data.hostVipLevel is int && data.hostVipLevel >= 1 && data.hostVipLevel <= 10)) &&
+             isOptStr(data, 'hostRole', 16) &&
+             isBoundedStr(data.title, 2, 100) &&
+             isBoundedStr(data.category, 1, 32) &&
+             data.status in ['LIVE', 'ENDED'] &&
+             data.viewerCount is int && data.viewerCount >= 0 &&
+             data.likeCount is int && data.likeCount >= 0 &&
+             data.giftPoints is int && data.giftPoints >= 0 &&
+             data.guestCount is int && data.guestCount >= 0 && data.guestCount <= 8 &&
+             data.pkActive is bool &&
+             isOptStr(data, 'pkBattleId', 128) &&
+             isOptStr(data, 'rulesText', 400) &&
+             (!('transportMode' in data) || data.transportMode in ['CAMERAX_LOCAL', 'LIVEKIT_READY']) &&
+             isOptStr(data, 'livekitRoomName', 128) &&
+             (!('moderatorUids' in data) || isBoundedList(data.moderatorUids, 20)) &&
+             (!('mutedUids' in data) || isBoundedList(data.mutedUids, 200)) &&
+             (!('kickedUids' in data) || isBoundedList(data.kickedUids, 200)) &&
+             (!('featured' in data) || data.featured is bool) &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt) &&
+             (!('endedAt' in data) || data.endedAt == null || isValidTime(data.endedAt));
+    }
+
+    function isValidStreamChat(data) {
+      return isBoundedStr(data.senderUid, 1, 128) &&
+             isBoundedStr(data.senderName, 1, 40) &&
+             (!('senderVipLevel' in data) || data.senderVipLevel is int) &&
+             isOptStr(data, 'senderRole', 16) &&
+             isBoundedStr(data.text, 1, 400) &&
+             data.msgType in ['CHAT', 'GIFT', 'JOIN', 'SYSTEM'] &&
+             data.deleted is bool &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidGuest(data) {
+      return isBoundedStr(data.guestUid, 1, 128) &&
+             isBoundedStr(data.hostUid, 1, 128) &&
+             isBoundedStr(data.displayName, 1, 40) &&
+             isOptStr(data, 'username', 28) &&
+             (!('avatarPreset' in data) || data.avatarPreset is int) &&
+             (!('vipLevel' in data) || data.vipLevel is int) &&
+             data.slotIndex is int && data.slotIndex >= 1 && data.slotIndex <= 8 &&
+             data.status in ['REQUESTED', 'INVITED', 'JOINED', 'LEFT', 'REMOVED'] &&
+             data.micOn is bool &&
+             data.cameraOn is bool &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidGiftEvent(data) {
+      return isBoundedStr(data.senderUid, 1, 128) &&
+             isBoundedStr(data.senderName, 1, 40) &&
+             (!('senderAvatarPreset' in data) || data.senderAvatarPreset is int) &&
+             (!('senderVipLevel' in data) || data.senderVipLevel is int) &&
+             isBoundedStr(data.receiverUid, 1, 128) &&
+             isBoundedStr(data.giftId, 1, 40) &&
+             isBoundedStr(data.giftName, 1, 40) &&
+             isOptStr(data, 'giftEmoji', 16) &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 99 &&
+             data.unitCost is int && data.unitCost >= 1 &&
+             data.totalCost is int && data.totalCost == data.unitCost * data.quantity &&
+             data.rarity in ['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'VIP'] &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidPkBattle(data) {
+      return data.mode in ['1V1', '2V2', '3V3', '5V5'] &&
+             data.durationSec in [60, 180, 300] &&
+             data.status in ['PENDING', 'ACTIVE', 'FINISHED', 'DECLINED'] &&
+             isBoundedStr(data.hostUid, 1, 128) &&
+             isOptStr(data, 'hostName', 40) &&
+             (!('hostAvatarPreset' in data) || data.hostAvatarPreset is int) &&
+             isBoundedStr(data.opponentUid, 1, 128) &&
+             isOptStr(data, 'opponentName', 40) &&
+             (!('opponentAvatarPreset' in data) || data.opponentAvatarPreset is int) &&
+             isBoundedStr(data.streamId, 1, 128) &&
+             data.participantUids is list && data.participantUids.size() >= 2 && data.participantUids.size() <= 10 &&
+             (!('leftTeamUids' in data) || isBoundedList(data.leftTeamUids, 5)) &&
+             (!('rightTeamUids' in data) || isBoundedList(data.rightTeamUids, 5)) &&
+             data.leftScore is int && data.leftScore >= 0 &&
+             data.rightScore is int && data.rightScore >= 0 &&
+             (!('leftLikes' in data) || (data.leftLikes is int && data.leftLikes >= 0)) &&
+             (!('rightLikes' in data) || (data.rightLikes is int && data.rightLikes >= 0)) &&
+             (!('leftGifts' in data) || (data.leftGifts is int && data.leftGifts >= 0)) &&
+             (!('rightGifts' in data) || (data.rightGifts is int && data.rightGifts >= 0)) &&
+             data.winnerSide in ['NONE', 'LEFT', 'RIGHT', 'DRAW'] &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidCoinTx(data) {
+      return isBoundedStr(data.targetUid, 1, 128) &&
+             isBoundedStr(data.actorUid, 1, 128) &&
+             isOptStr(data, 'actorName', 40) &&
+             data.txType in ['ADMIN_GRANT', 'ADMIN_DEDUCT', 'DAILY_BONUS', 'GIFT_SENT', 'GIFT_RECEIVED'] &&
+             data.amount is int && data.amount != 0 &&
+             isBoundedStr(data.note, 1, 200) &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return isBoundedStr(data.recipientUid, 1, 128) &&
+             isBoundedStr(data.actorUid, 1, 128) &&
+             isOptStr(data, 'actorName', 40) &&
+             data.type in ['FOLLOW', 'FRIEND_REQ', 'FRIEND_ACCEPT', 'MESSAGE', 'LIVE', 'PK_INVITE', 'GUEST_INVITE', 'GIFT', 'LIKE', 'VIP_UP', 'COIN_GRANT', 'DAILY_BONUS', 'SYSTEM'] &&
+             isBoundedStr(data.title, 1, 80) &&
+             isBoundedStr(data.body, 1, 240) &&
+             isOptStr(data, 'targetId', 128) &&
+             data.seen is bool &&
+             isValidTime(data.createdAt);
+    }
+
+    function isValidReport(data) {
+      return isBoundedStr(data.reporterUid, 1, 128) &&
+             isBoundedStr(data.targetUid, 1, 128) &&
+             data.targetType in ['USER', 'STREAM', 'MESSAGE'] &&
+             isBoundedStr(data.targetId, 1, 128) &&
+             isBoundedStr(data.reason, 2, 60) &&
+             isOptStr(data, 'details', 500) &&
+             data.status in ['OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED'] &&
+             isOptStr(data, 'resolutionNote', 300) &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return isBoundedStr(data.title, 2, 100) &&
+             isBoundedStr(data.body, 2, 600) &&
+             data.severity in ['INFO', 'EVENT', 'VIP', 'URGENT'] &&
+             isBoundedStr(data.authorUid, 1, 128) &&
+             isOptStr(data, 'authorName', 40) &&
+             data.active is bool &&
+             isValidTime(data.createdAt) &&
+             isValidTime(data.updatedAt);
+    }
+
+    function isValidSecurityLog(data) {
+      return isBoundedStr(data.actorUid, 1, 128) &&
+             isOptStr(data, 'actorName', 40) &&
+             isBoundedStr(data.action, 2, 60) &&
+             isOptStr(data, 'targetUid', 128) &&
+             isBoundedStr(data.detail, 2, 300) &&
+             isValidTime(data.createdAt);
+    }
+
+    // ---- 1. Immutable Founder Lock (First User Wins) ----
+    match /system/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       docId == 'founder' &&
+                       !exists(/databases/$(database)/documents/system/founder) &&
+                       isValidFounderLock(incoming());
+      allow update, delete: if false;
+    }
+
+    // ---- 2. Granted Admins (Strictly Founder-Only) ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isFounder() && isValidAdminGrant(incoming(), uid);
+      allow update: if isValidId(uid) && isFounder() && isValidAdminGrant(incoming(), uid);
+      allow delete: if isValidId(uid) && isFounder();
+    }
+
+    // ---- 3. Public Profiles (Zero PII / Zero Coin Balance) ----
+    match /publicUsers/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && (existing().deactivated == false || isAdmin());
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       isValidPublicUser(incoming()) &&
+                       incoming().banned == false &&
+                       incoming().deactivated == false &&
+                       (
+                         (incoming().role == 'user' && incoming().vipLevel == 1) ||
+                         (incoming().role == 'founder' && isFounderAfter())
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPublicUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       // Founder status is strictly immutable: never promote another user to founder and never demote founder
+                       (incoming().role != 'founder' || existing().role == 'founder') &&
+                       (existing().role != 'founder' || incoming().role == 'founder') &&
+                       (
+                         (isFounder() &&
+                          (incoming().role == existing().role || incoming().role in ['admin', 'moderator', 'user'])) ||
+                         (isAdmin() &&
+                          incoming().role == existing().role &&
+                          existing().role != 'founder') ||
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'username', 'bio', 'avatarUrl', 'coverUrl',
+                            'avatarPreset', 'coverPreset', 'frameId', 'xp', 'badges',
+                            'liveNow', 'onlineNow', 'privateAccount', 'hideOnline',
+                            'hideLastSeen', 'hideVisitors', 'whoCanMessage', 'whoCanGuest',
+                            'whoCanFollow', 'deactivated', 'totalStreams', 'totalStreamMinutes',
+                            'lastSeenAt', 'updatedAt'
+                          ])) ||
+                         // Social counters updated atomically by interacting users
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'followersCount', 'followingCount', 'friendsCount',
+                           'totalLikes', 'totalGiftPoints', 'pkWins', 'pkLosses',
+                           'pkStreak', 'updatedAt'
+                         ])
+                       );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ---- 4. Private Profiles (PII & Coin Balance - Strict Isolation) ----
+    match /privateUsers/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       isValidPrivateUser(incoming()) &&
+                       incoming().totalCoinsSpent == 0 &&
+                       incoming().totalCoinsReceived == 0 &&
+                       (
+                         incoming().coinBalance == 0 ||
+                         (isFounderAfter() && incoming().coinBalance <= 1000000)
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPrivateUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Founder / Admin Coin Management & Moderation
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'coinBalance', 'totalCoinsReceived', 'deactivated', 'updatedAt'
+                          ])) ||
+                         // Owner profile prefs & settings (no free coin minting!)
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'blockedUids', 'mutedConvIds', 'notifMessages', 'notifFollows',
+                            'notifGifts', 'notifLive', 'notifPk', 'notifPush',
+                            'themeMode', 'motionLevel', 'language', 'deactivated', 'updatedAt'
+                          ])) ||
+                         // Owner daily bonus (+100 max)
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'coinBalance', 'dailyBonusStreak', 'dailyBonusClaimedAt', 'updatedAt'
+                          ]) &&
+                          incoming().coinBalance == existing().coinBalance + 100) ||
+                         // Owner spending coins on gifts (strictly decreasing)
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'coinBalance', 'totalCoinsSpent', 'updatedAt'
+                          ]) &&
+                          incoming().coinBalance < existing().coinBalance &&
+                          incoming().totalCoinsSpent == existing().totalCoinsSpent + (existing().coinBalance - incoming().coinBalance))
+                       );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ---- 5. Follows ----
+    match /follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId);
+      allow list: if isSignedIn() && (existing().followerUid == request.auth.uid || existing().targetUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(followId) &&
+                       incoming().followerUid == request.auth.uid &&
+                       isValidFollow(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(followId) && (existing().followerUid == request.auth.uid || existing().targetUid == request.auth.uid || isAdmin());
+    }
+
+    // ---- 6. Friend Requests ----
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       isValidFriendRequest(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidFriendRequest(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && (request.auth.uid in existing().memberUids || isAdmin());
+    }
+
+    // ---- 7. Friendships ----
+    match /friendships/{pairId} {
+      allow get: if isSignedIn() && isValidId(pairId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isSignedIn() &&
+                       isValidId(pairId) &&
+                       request.auth.uid in incoming().memberUids &&
+                       isValidFriendship(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(pairId) && (request.auth.uid in existing().memberUids || isAdmin());
+    }
+
+    // ---- 8. Direct Messages ----
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow create: if isSignedIn() &&
+                       isValidId(convId) &&
+                       request.auth.uid in incoming().memberUids &&
+                       isValidConversation(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(convId) &&
+                       isValidConversation(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'lastMessageText', 'lastMessageType', 'lastSenderUid',
+                         'lastReadBy', 'mutedBy', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(convId) && (request.auth.uid in existing().memberUids || isAdmin());
+
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidId(msgId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isValidChatMessage(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         isValidChatMessage(incoming()) &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (existing().senderUid == request.auth.uid || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'deleted', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(msgId) && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ---- 9. Live Streams ----
+    match /streams/{streamId} {
+      allow get: if isSignedIn() && isValidId(streamId);
+      allow list: if isSignedIn() && (existing().status == 'LIVE' || existing().hostUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(streamId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'LIVE' &&
+                       isValidStream(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(streamId) &&
+                       isValidStream(incoming()) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (existing().hostUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'category', 'status', 'viewerCount', 'likeCount',
+                            'giftPoints', 'guestCount', 'pkActive', 'pkBattleId',
+                            'rulesText', 'transportMode', 'livekitRoomName',
+                            'moderatorUids', 'mutedUids', 'kickedUids', 'endedAt', 'updatedAt'
+                          ])) ||
+                         // Moderators manage mute/kick/rules
+                         (('moderatorUids' in existing()) &&
+                          request.auth.uid in existing().moderatorUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mutedUids', 'kickedUids', 'rulesText', 'updatedAt'
+                          ])) ||
+                         // Viewers increment likes, viewer count, gift points, guest count
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'viewerCount', 'likeCount', 'giftPoints', 'guestCount', 'updatedAt'
+                         ])
+                       );
+      allow delete: if isValidId(streamId) && (existing().hostUid == request.auth.uid || isAdmin());
+
+      match /chatMessages/{msgId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         isValidStreamChat(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(msgId) &&
+                         isValidStreamChat(incoming()) &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'deleted']);
+        allow delete: if isSignedIn() && isValidId(msgId) && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+
+      match /guests/{guestUid} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+                         isValidId(guestUid) &&
+                         (incoming().guestUid == request.auth.uid || incoming().hostUid == request.auth.uid) &&
+                         isValidGuest(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(guestUid) &&
+                         isValidGuest(incoming()) &&
+                         incoming().guestUid == existing().guestUid &&
+                         incoming().hostUid == existing().hostUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (existing().guestUid == request.auth.uid || existing().hostUid == request.auth.uid || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'slotIndex', 'status', 'micOn', 'cameraOn', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(guestUid) && (existing().guestUid == request.auth.uid || existing().hostUid == request.auth.uid || isAdmin());
+      }
+
+      match /giftEvents/{eventId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn() &&
+                         isValidId(eventId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         isValidGiftEvent(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- 10. PK Battles ----
+    match /pkBattles/{battleId} {
+      allow get: if isSignedIn() && isValidId(battleId);
+      allow list: if isSignedIn() && (
+        existing().status == 'ACTIVE' ||
+        existing().status == 'FINISHED' ||
+        request.auth.uid in existing().participantUids ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(battleId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       isValidPkBattle(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(battleId) &&
+                       isValidPkBattle(incoming()) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (existing().status != 'FINISHED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'leftScore', 'rightScore', 'leftLikes', 'rightLikes',
+                            'leftGifts', 'rightGifts', 'winnerSide', 'updatedAt'
+                          ]))
+                       );
+      allow delete: if isValidId(battleId) && (existing().hostUid == request.auth.uid || isAdmin());
+    }
+
+    // ---- 11. Coin Ledger (Immutable Audit Trail) ----
+    match /coinTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (
+        isAdmin() ||
+        existing().targetUid == request.auth.uid ||
+        existing().actorUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().targetUid == request.auth.uid ||
+        existing().actorUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidCoinTx(incoming()) &&
+                       (
+                         (isAdmin() && incoming().txType in ['ADMIN_GRANT', 'ADMIN_DEDUCT']) ||
+                         (incoming().txType == 'DAILY_BONUS' && incoming().targetUid == request.auth.uid && incoming().amount == 100) ||
+                         (incoming().txType == 'GIFT_SENT' && incoming().targetUid == request.auth.uid && incoming().amount < 0) ||
+                         (incoming().txType == 'GIFT_RECEIVED' && incoming().amount > 0)
+                       );
+      allow update, delete: if false;
+    }
+
+    // ---- 12. Notifications ----
+    match /notifications/{userId}/items/{notifId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(notifId) &&
+                       incoming().recipientUid == userId &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidNotification(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(notifId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().recipientUid == existing().recipientUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['seen']);
+      allow delete: if isOwner(userId) && isValidId(notifId);
+    }
+
+    // ---- 13. Moderation Reports ----
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       isValidReport(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // ---- 14. System Announcements ----
+    match /announcements/{annId} {
+      allow get: if isSignedIn() && isValidId(annId);
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create: if isAdmin() && isValidId(annId) && isValidAnnouncement(incoming());
+      allow update: if isAdmin() && isValidId(annId) && isValidAnnouncement(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(annId);
+    }
+
+    // ---- 15. Security Logs ----
+    match /securityLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && incoming().actorUid == request.auth.uid && isValidSecurityLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

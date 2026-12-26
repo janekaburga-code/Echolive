@@ -1,0 +1,415 @@
+{
+  "entities": {
+    "FounderLock": {
+      "title": "FounderLock",
+      "description": "Immutable singleton lock assigning the very first registered user as Founder.",
+      "type": "object",
+      "properties": {
+        "founderUid": { "type": "string" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["founderUid", "claimedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Additional administrator granted by Founder.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "role", "createdAt"]
+    },
+    "PublicUser": {
+      "title": "PublicUser",
+      "description": "Public profile visible to authenticated users without PII or coin balance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "echoId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "avatarPreset": { "type": "integer" },
+        "coverPreset": { "type": "integer" },
+        "frameId": { "type": "string" },
+        "role": { "type": "string", "enum": ["founder", "admin", "user"] },
+        "vipLevel": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "badges": { "type": "array" },
+        "followersCount": { "type": "integer" },
+        "followingCount": { "type": "integer" },
+        "friendsCount": { "type": "integer" },
+        "totalLikes": { "type": "integer" },
+        "totalGiftPoints": { "type": "integer" },
+        "totalStreams": { "type": "integer" },
+        "totalStreamMinutes": { "type": "integer" },
+        "pkWins": { "type": "integer" },
+        "pkLosses": { "type": "integer" },
+        "pkStreak": { "type": "integer" },
+        "liveNow": { "type": "boolean" },
+        "onlineNow": { "type": "boolean" },
+        "privateAccount": { "type": "boolean" },
+        "hideOnline": { "type": "boolean" },
+        "hideLastSeen": { "type": "boolean" },
+        "hideVisitors": { "type": "boolean" },
+        "whoCanMessage": { "type": "string", "enum": ["EVERYONE", "FRIENDS", "NOBODY"] },
+        "whoCanGuest": { "type": "string", "enum": ["EVERYONE", "FOLLOWING", "FRIENDS"] },
+        "whoCanFollow": { "type": "string", "enum": ["EVERYONE", "APPROVAL"] },
+        "banned": { "type": "boolean" },
+        "deactivated": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "echoId", "displayName", "username", "role", "vipLevel", "xp", "deactivated", "banned", "createdAt", "updatedAt"]
+    },
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Owner/Admin-only PII, coin balance, and app settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "coinBalance": { "type": "integer" },
+        "totalCoinsSpent": { "type": "integer" },
+        "totalCoinsReceived": { "type": "integer" },
+        "dailyBonusStreak": { "type": "integer" },
+        "dailyBonusClaimedAt": { "type": "string", "format": "date-time" },
+        "blockedUids": { "type": "array" },
+        "mutedConvIds": { "type": "array" },
+        "notifMessages": { "type": "boolean" },
+        "notifFollows": { "type": "boolean" },
+        "notifGifts": { "type": "boolean" },
+        "notifLive": { "type": "boolean" },
+        "notifPk": { "type": "boolean" },
+        "notifPush": { "type": "boolean" },
+        "themeMode": { "type": "string", "enum": ["DARK", "LIGHT", "AUTO"] },
+        "motionLevel": { "type": "string", "enum": ["HIGH", "BALANCED", "LOW"] },
+        "language": { "type": "string", "enum": ["tr", "en"] },
+        "deactivated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "coinBalance", "totalCoinsSpent", "totalCoinsReceived", "themeMode", "motionLevel", "language", "deactivated", "createdAt", "updatedAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Follow edge between two users.",
+      "type": "object",
+      "properties": {
+        "followerUid": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "followerName": { "type": "string" },
+        "followerUsername": { "type": "string" },
+        "followerAvatarPreset": { "type": "integer" },
+        "targetName": { "type": "string" },
+        "targetUsername": { "type": "string" },
+        "targetAvatarPreset": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerUid", "targetUid", "followerName", "targetName", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request document between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "fromName": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "fromAvatarPreset": { "type": "integer" },
+        "toName": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "toAvatarPreset": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "memberUids", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Confirmed bidirectional friendship.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "userA": { "type": "string" },
+        "userB": { "type": "string" },
+        "userAName": { "type": "string" },
+        "userAUsername": { "type": "string" },
+        "userBName": { "type": "string" },
+        "userBUsername": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "userA", "userB", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct message thread between two users.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "memberUsernames": { "type": "object" },
+        "memberAvatars": { "type": "object" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REQUEST"] },
+        "requestedBy": { "type": "string" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageType": { "type": "string", "enum": ["TEXT", "IMAGE", "VOICE", "EMOJI", "SYSTEM"] },
+        "lastSenderUid": { "type": "string" },
+        "lastReadBy": { "type": "object" },
+        "mutedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "status", "lastMessageText", "lastMessageType", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual direct message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "msgType": { "type": "string", "enum": ["TEXT", "IMAGE", "VOICE", "EMOJI", "SYSTEM"] },
+        "mediaRef": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "senderUid", "text", "msgType", "deleted", "createdAt", "updatedAt"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Real-time live broadcast room with CameraX preview and LiveKit/WebRTC adapter metadata.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostUsername": { "type": "string" },
+        "hostAvatarPreset": { "type": "integer" },
+        "hostAvatarUrl": { "type": "string" },
+        "hostVipLevel": { "type": "integer" },
+        "hostRole": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["LIVE", "ENDED"] },
+        "viewerCount": { "type": "integer" },
+        "likeCount": { "type": "integer" },
+        "giftPoints": { "type": "integer" },
+        "guestCount": { "type": "integer" },
+        "pkActive": { "type": "boolean" },
+        "pkBattleId": { "type": "string" },
+        "rulesText": { "type": "string" },
+        "transportMode": { "type": "string", "enum": ["CAMERAX_LOCAL", "LIVEKIT_READY"] },
+        "livekitRoomName": { "type": "string" },
+        "moderatorUids": { "type": "array" },
+        "mutedUids": { "type": "array" },
+        "kickedUids": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "hostName", "title", "category", "status", "viewerCount", "likeCount", "giftPoints", "guestCount", "pkActive", "createdAt", "updatedAt"]
+    },
+    "StreamChatMessage": {
+      "title": "StreamChatMessage",
+      "description": "Live chat message inside a stream room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderVipLevel": { "type": "integer" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "msgType": { "type": "string", "enum": ["CHAT", "GIFT", "JOIN", "SYSTEM"] },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "text", "msgType", "deleted", "createdAt"]
+    },
+    "StreamGuest": {
+      "title": "StreamGuest",
+      "description": "Guest seat (1..8) in a multi-guest live broadcast.",
+      "type": "object",
+      "properties": {
+        "guestUid": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarPreset": { "type": "integer" },
+        "vipLevel": { "type": "integer" },
+        "slotIndex": { "type": "integer" },
+        "status": { "type": "string", "enum": ["REQUESTED", "INVITED", "JOINED", "LEFT", "REMOVED"] },
+        "micOn": { "type": "boolean" },
+        "cameraOn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guestUid", "hostUid", "displayName", "slotIndex", "status", "micOn", "cameraOn", "createdAt", "updatedAt"]
+    },
+    "GiftEvent": {
+      "title": "GiftEvent",
+      "description": "Animated gift event inside a live stream.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatarPreset": { "type": "integer" },
+        "senderVipLevel": { "type": "integer" },
+        "receiverUid": { "type": "string" },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftEmoji": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitCost": { "type": "integer" },
+        "totalCost": { "type": "integer" },
+        "rarity": { "type": "string", "enum": ["COMMON", "RARE", "EPIC", "LEGENDARY", "VIP"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "receiverUid", "giftId", "giftName", "quantity", "unitCost", "totalCost", "rarity", "createdAt"]
+    },
+    "PkBattle": {
+      "title": "PkBattle",
+      "description": "Live PK battle session (1v1, 2v2, 3v3, 5v5).",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["1V1", "2V2", "3V3", "5V5"] },
+        "durationSec": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "FINISHED", "DECLINED"] },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostAvatarPreset": { "type": "integer" },
+        "opponentUid": { "type": "string" },
+        "opponentName": { "type": "string" },
+        "opponentAvatarPreset": { "type": "integer" },
+        "streamId": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "leftTeamUids": { "type": "array" },
+        "rightTeamUids": { "type": "array" },
+        "leftScore": { "type": "integer" },
+        "rightScore": { "type": "integer" },
+        "leftLikes": { "type": "integer" },
+        "rightLikes": { "type": "integer" },
+        "leftGifts": { "type": "integer" },
+        "rightGifts": { "type": "integer" },
+        "winnerSide": { "type": "string", "enum": ["NONE", "LEFT", "RIGHT", "DRAW"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "durationSec", "status", "hostUid", "opponentUid", "streamId", "participantUids", "leftScore", "rightScore", "winnerSide", "createdAt", "updatedAt"]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Immutable ledger of Founder coin grants, deductions, daily bonuses, and gifts.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "txType": { "type": "string", "enum": ["ADMIN_GRANT", "ADMIN_DEDUCT", "DAILY_BONUS", "GIFT_SENT", "GIFT_RECEIVED"] },
+        "amount": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "actorUid", "txType", "amount", "note", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Per-user notification item.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "type": { "type": "string", "enum": ["FOLLOW", "FRIEND_REQ", "FRIEND_ACCEPT", "MESSAGE", "LIVE", "PK_INVITE", "GUEST_INVITE", "GIFT", "LIKE", "VIP_UP", "COIN_GRANT", "DAILY_BONUS", "SYSTEM"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "targetId": { "type": "string" },
+        "seen": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "actorUid", "type", "title", "body", "seen", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User/stream/message moderation report.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["USER", "STREAM", "MESSAGE"] },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED", "DISMISSED"] },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetUid", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Global platform announcement created by Founder/Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "EVENT", "VIP", "URGENT"] },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "severity", "authorUid", "active", "createdAt", "updatedAt"]
+    },
+    "SecurityLog": {
+      "title": "SecurityLog",
+      "description": "Immutable admin security & economy audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/system/{docId}": { "schema": { "$ref": "#/entities/FounderLock" }, "description": "Singleton founder lock document" },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminGrant" }, "description": "Granted admin roles" },
+    "/publicUsers/{userId}": { "schema": { "$ref": "#/entities/PublicUser" }, "description": "Public profile directory" },
+    "/privateUsers/{userId}": { "schema": { "$ref": "#/entities/PrivateUser" }, "description": "Private PII, coin balance, and settings" },
+    "/follows/{followId}": { "schema": { "$ref": "#/entities/Follow" }, "description": "Follow relationships" },
+    "/friendRequests/{requestId}": { "schema": { "$ref": "#/entities/FriendRequest" }, "description": "Pending and resolved friend requests" },
+    "/friendships/{pairId}": { "schema": { "$ref": "#/entities/Friendship" }, "description": "Mutual friendships" },
+    "/conversations/{convId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Direct message threads" },
+    "/conversations/{convId}/messages/{msgId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Messages inside DM conversation" },
+    "/streams/{streamId}": { "schema": { "$ref": "#/entities/LiveStream" }, "description": "Live broadcast rooms" },
+    "/streams/{streamId}/chatMessages/{msgId}": { "schema": { "$ref": "#/entities/StreamChatMessage" }, "description": "Live stream chat messages" },
+    "/streams/{streamId}/guests/{guestUid}": { "schema": { "$ref": "#/entities/StreamGuest" }, "description": "1+8 guest seats in stream" },
+    "/streams/{streamId}/giftEvents/{eventId}": { "schema": { "$ref": "#/entities/GiftEvent" }, "description": "Animated gift events in stream" },
+    "/pkBattles/{battleId}": { "schema": { "$ref": "#/entities/PkBattle" }, "description": "PK battles 1v1-5v5" },
+    "/coinTransactions/{txId}": { "schema": { "$ref": "#/entities/CoinTransaction" }, "description": "Coin economy ledger" },
+    "/notifications/{userId}/items/{notifId}": { "schema": { "$ref": "#/entities/AppNotification" }, "description": "User notifications" },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation reports" },
+    "/announcements/{annId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "System announcements" },
+    "/securityLogs/{logId}": { "schema": { "$ref": "#/entities/SecurityLog" }, "description": "Admin security audit logs" }
+  }
+}

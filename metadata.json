@@ -1,0 +1,6 @@
+{
+  "name": "ECHOLİVE",
+  "description": "Ultra premium canlı yayın, çoklu konuk, PK savaşları, hediye/jeton ekonomisi, gerçek zamanlı sohbet, arkadaşlık ve Kurucu Admin yönetimli sosyal platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
